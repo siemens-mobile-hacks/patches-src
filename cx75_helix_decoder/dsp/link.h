@@ -9,10 +9,12 @@ struct dsp;
 
 #define DSP_SHARED		((volatile uint16_t *) 0xF6001000)
 
+/* words from data, or word i = get(data, i, words) for an even number of words */
 struct dsp_table {
 	uint16_t address;
 	uint16_t words;
 	const int16_t *data;
+	int16_t (*get)(const int16_t *data, uint32_t i, uint32_t words);
 };
 
 struct dsp_fill {

@@ -69,6 +69,23 @@ bool dsp_write(uint16_t dst, const void *src, uint32_t words) {
 	return true;
 }
 
+static bool dsp_write_table(const struct dsp_table *table) {
+	if (!table->get)
+		return dsp_write(table->address, table->data, table->words);
+	volatile uint32_t *window = (volatile uint32_t *) (DSP_SHARED + SHARED_WINDOW);
+	for (uint32_t done = 0; done < table->words; done += WINDOW_WORDS) {
+		uint32_t part = table->words - done < WINDOW_WORDS ? table->words - done : WINDOW_WORDS;
+		for (uint32_t i = 0; i < part; i += 2) {
+			uint16_t low = table->get(table->data, done + i, table->words);
+			uint16_t high = table->get(table->data, done + i + 1, table->words);
+			window[i / 2] = low | ((uint32_t) high << 16);
+		}
+		if (!dsp_copy(table->address + done, part, WINDOW))
+			return false;
+	}
+	return true;
+}
+
 /* only while no job runs */
 bool dsp_program(const struct dsp_program *program) {
 	dsp_write_window(program->code, program->words);
@@ -185,7 +202,7 @@ bool dsp_load_codec(struct dsp *dsp, const struct dsp_codec *codec) {
 			return false;
 	}
 	for (uint32_t i = 0; i < codec->table_count; i++) {
-		if (!dsp_write(codec->tables[i].address, codec->tables[i].data, codec->tables[i].words))
+		if (!dsp_write_table(&codec->tables[i]))
 			return false;
 	}
 	for (uint32_t i = 0; i < codec->fill_count; i++) {

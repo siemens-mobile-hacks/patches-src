@@ -8,6 +8,9 @@
 
 #define DSP_MAX_QUANTIZED	255
 
+/* sign(q) * |q|^(4/3) in Q19 for q = -255..255, also the table of the MP3 and AAC codecs (32 bits, low word first) */
+extern const int32_t dsp_pow43[2 * DSP_MAX_QUANTIZED + 1];
+
 /* 2^(n / 4) and 2^(-n / 4) in Q14 */
 extern const uint16_t dsp_root_up[4];
 extern const uint16_t dsp_root_down[4];
