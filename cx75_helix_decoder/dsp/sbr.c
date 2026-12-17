@@ -36,32 +36,40 @@ const struct dsp_codec dsp_codec_sbr = {
 	.fill_count = sizeof(sbr_fills) / sizeof(sbr_fills[0]),
 };
 
-/* Loads an overlay into the regions B and C: at once when the DSP is idle, else in queue order from the window. */
+/* The overlays stay in free data memory, the parts for the regions B and C apart: the DSP loads them in queue order. */
+static const struct sbr_overlay {
+	enum dsp_image_id image;
+	uint16_t storage[DSP_OVERLAY_PARTS];
+} sbr_overlays[] = {
+	{ DSP_IMAGE_SBR_ANALYSIS, { SBR_ANALYSIS_B_IMAGE, SBR_ANALYSIS_C_IMAGE } },
+	{ DSP_IMAGE_SBR_PACK, { SBR_PACK_B_IMAGE, SBR_PACK_C_IMAGE } },
+	{ DSP_IMAGE_SBR_PATCH, { SBR_PATCH_B_IMAGE, SBR_PATCH_C_IMAGE } },
+	{ DSP_IMAGE_SBR_GAIN, { SBR_GAIN_B_IMAGE, SBR_GAIN_C_IMAGE } },
+};
+
+static bool store_overlays(const struct dsp *dsp) {
+	for (uint32_t i = 0; i < sizeof(sbr_overlays) / sizeof(sbr_overlays[0]); i++) {
+		const struct dsp_image *image = &dsp->rom->images[sbr_overlays[i].image];
+		for (uint32_t part = 0; part < DSP_OVERLAY_PARTS; part++) {
+			if (!dsp_write(sbr_overlays[i].storage[part], image->parts[part].code, image->parts[part].words))
+				return false;
+		}
+	}
+	return true;
+}
+
 static bool load_overlay(struct dsp *dsp, enum dsp_image_id id) {
 	if (dsp->sbr.overlay == id)
 		return true;
-	const struct dsp_image *overlay = &dsp->rom->images[id];
-	if (dsp_is_idle(dsp)) {
-		for (uint32_t i = 0; i < overlay->count; i++) {
-			if (!dsp_program(&overlay->parts[i]))
-				return false;
-		}
-	} else {
-		uint16_t record[DSP_OVERLAY_RECORD_WORDS] = { CORE_RECORD_OVERLAY, overlay->count };
-		uint16_t *field = record + 2;
-		uint32_t pos = 0;
-		for (uint32_t i = 0; i < overlay->count; i++) {
-			const struct dsp_program *part = &overlay->parts[i];
-			for (uint32_t k = 0; k < part->words; k++)
-				DSP_SHARED[SHARED_WINDOW + pos + k] = part->code[k];
-			*field++ = part->address;
-			*field++ = part->words - 1;
-			*field++ = WINDOW + pos;
-			pos += part->words;
-		}
-		if (!dsp_enqueue(dsp, record, DSP_OVERLAY_RECORD_WORDS))
-			return false;
-	}
+	const struct sbr_overlay *overlay = &sbr_overlays[id - DSP_IMAGE_SBR_ANALYSIS];
+	const struct dsp_program *parts = dsp->rom->images[id].parts;
+	const uint16_t record[] = {
+		CORE_RECORD_OVERLAY, DSP_OVERLAY_PARTS,
+		parts[0].address, parts[0].words - 1, overlay->storage[0],
+		parts[1].address, parts[1].words - 1, overlay->storage[1],
+	};
+	if (!dsp_enqueue(dsp, record, sizeof(record) / sizeof(record[0])))
+		return false;
 	dsp->sbr.overlay = id;
 	return true;
 }
@@ -69,7 +77,13 @@ static bool load_overlay(struct dsp *dsp, enum dsp_image_id id) {
 bool dsp_sbr_start(struct dsp *dsp) {
 	dsp->sbr.is_active = false;
 	dsp->sbr.overlay = DSP_IMAGE_SBR_SYNTHESIS;
-	return dsp_load_codec(dsp, &dsp_codec_sbr) && load_overlay(dsp, DSP_IMAGE_SBR_ANALYSIS);
+	if (!dsp_load_codec(dsp, &dsp_codec_sbr))
+		return false;
+	if (!store_overlays(dsp) || !load_overlay(dsp, DSP_IMAGE_SBR_ANALYSIS)) {
+		dsp_unload_codec(dsp);
+		return false;
+	}
+	return true;
 }
 
 bool dsp_sbr_is_loaded(const struct dsp *dsp) {
@@ -117,11 +131,7 @@ static bool read_exponents(signed char *exponents) {
 static bool write_input(const int *samples) {
 	volatile uint32_t *window = (volatile uint32_t *) (DSP_SHARED + SHARED_WINDOW);
 	const int32_t *values = (const int32_t *) samples;
-	if (dsp_find_exponent(values, INPUT_SAMPLES) > INPUT_FRACTION_BITS) {
-		dsp_pack_saturated_words(window, values, INPUT_SAMPLES / 2, INPUT_FRACTION_BITS);
-	} else {
-		dsp_pack_words(window, values, INPUT_SAMPLES / 2, INPUT_FRACTION_BITS);
-	}
+	dsp_pack_saturated_words(window, values, INPUT_SAMPLES / 2, INPUT_FRACTION_BITS);
 	return dsp_copy(SBR_INPUT, INPUT_SAMPLES, WINDOW);
 }
 
@@ -274,6 +284,8 @@ static void store_pcm(int16_t *dst, int stride, bool is_mix, bool is_valid) {
 			dst[2 * i] = (int16_t) ((dst[2 * i] + (int16_t) pair) >> 1);
 			dst[2 * i + 1] = (int16_t) ((dst[2 * i + 1] + (int16_t) (pair >> 16)) >> 1);
 		}
+	} else if (is_valid && stride == 2) {
+		dsp_read_interleaved(dst, window, PCM_PART / 2);
 	} else {
 		for (uint32_t i = 0; i < PCM_PART / 2; i++) {
 			uint32_t pair = is_valid ? window[i] : 0;

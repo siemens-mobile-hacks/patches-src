@@ -94,6 +94,10 @@ void dsp_aac_collect(struct dsp *dsp, int16_t *output) {
 		for (uint32_t half = 0; half < 2; half++) {
 			int16_t *dst = output + job->offset + half * HALF_FRAME * job->stride;
 			is_done = is_done && dsp_copy(WINDOW, HALF_FRAME, job->slot + half * HALF_FRAME);
+			if (is_done && job->stride == 2) {
+				dsp_read_interleaved(dst, window, HALF_FRAME / 2);
+				continue;
+			}
 			for (uint32_t k = 0; k < HALF_FRAME / 2; k++) {
 				uint32_t pair = is_done ? window[k] : 0;
 				dst[2 * k * job->stride] = (int16_t) pair;
@@ -180,11 +184,7 @@ static int aac_transform(
 
 /* largest dequantized value of a band; false when the DSP cannot take it */
 static bool find_band_peak(const int *quantized, const AACDspBand *band, uint64_t *peak) {
-	int max_quantized = 0;
-	for (int i = band->pos; i < band->pos + band->len; i++) {
-		int magnitude = quantized[i] < 0 ? -quantized[i] : quantized[i];
-		max_quantized = magnitude > max_quantized ? magnitude : max_quantized;
-	}
+	uint32_t max_quantized = dsp_find_max_magnitude((const int32_t *) quantized + band->pos, band->len);
 	if (max_quantized > MAX_QUANTIZED)
 		return false;
 	return dsp_dequantize_peak(max_quantized, dsp_root_up[band->gain & 3], (band->gain >> 2) - 12, 31, peak);
@@ -200,12 +200,11 @@ static bool find_peaks(const AACDspElement *element, uint64_t (*peaks)[AACDSP_MA
 	return true;
 }
 
-static uint64_t get_peak_at(const AACDspElement *element, const uint64_t *peaks, int ch, int pos) {
-	for (int i = 0; i < element->nBands[ch]; i++) {
-		if (element->bands[ch][i].pos == pos)
-			return peaks[i];
-	}
-	return 0;
+/* Peak of the band at pos, 0 without one. The positions only rise: next is where the search goes on. */
+static uint64_t find_peak_at(const AACDspElement *element, const uint64_t *peaks, int ch, int pos, int *next) {
+	while (*next < element->nBands[ch] && element->bands[ch][*next].pos < pos)
+		(*next)++;
+	return *next < element->nBands[ch] && element->bands[ch][*next].pos == pos ? peaks[*next] : 0;
 }
 
 /* Right peak of a stereo band: mid/side gives both channels at most mid + side, intensity scales the left channel. */
@@ -222,10 +221,11 @@ static uint64_t get_right_peak(const AACDspStereoBand *band, uint64_t left, uint
 /* Exponents that keep every step of an element in 16 bits. Channels with common stereo bands share one. */
 static bool find_exponents(const AACDspElement *element, struct dsp_aac *aac, int *exponents) {
 	uint64_t channel_peaks[2] = { 0, 0 };
+	int next[2] = { 0, 0 };
 	for (int i = 0; i < element->nStereo; i++) {
 		const AACDspStereoBand *band = &element->stereo[i];
-		uint64_t left = get_peak_at(element, aac->peaks[0], 0, band->pos);
-		uint64_t right = get_right_peak(band, left, get_peak_at(element, aac->peaks[1], 1, band->pos));
+		uint64_t left = find_peak_at(element, aac->peaks[0], 0, band->pos, &next[0]);
+		uint64_t right = get_right_peak(band, left, find_peak_at(element, aac->peaks[1], 1, band->pos, &next[1]));
 		if (!band->intensity && right > channel_peaks[0])
 			channel_peaks[0] = right;
 		if (right > channel_peaks[1])

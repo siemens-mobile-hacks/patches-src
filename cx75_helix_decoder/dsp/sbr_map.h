@@ -25,12 +25,12 @@
 #define BAND_ROWS				40
 #define SBR_EXPONENTS			0x2090
 #define SBR_BORDERS				0x20D0		// envelope borders, rows
-#define SBR_COVARIANCES			0x3D08		// 32-bit results for the ARM: covariances, then energies
 #define SBR_IN_LOW				0x44F8		// 32-bit output of the analysis, 32 slots per band
 #define SBR_IN_HIGH				0x4D00
 #define SBR_GAINS				0x4D00		// shares the memory of the analysis output and of the PCM
 #define SBR_PCM					0x4D00
 #define SBR_INPUT				0x5300		// PCM of 16 slots for the analysis, later PCM of 8 slots
+#define SBR_COVARIANCES			SBR_INPUT	// between them 32-bit results for the ARM: covariances, then energies
 #define SBR_PATCHES				0x5E00		// patches, then sines
 #define SBR_SINES				SBR_PATCHES
 #define SBR_OUT_EXPONENTS		0x5EC0
@@ -54,6 +54,16 @@
 #define SBR_ANALYSIS_COS		0xFA40
 #define SBR_ANALYSIS_PAIRS		0xFC40
 #define SBR_BAND_TABLE			0xFD00
+
+// programs of the overlays for the regions B and C, packed into the free memory: a longer program needs a new place
+#define SBR_GAIN_B_IMAGE		0x2600
+#define SBR_PACK_B_IMAGE		0x3D08
+#define SBR_PACK_C_IMAGE		0x3D91
+#define SBR_GAIN_C_IMAGE		0x4B00
+#define SBR_ANALYSIS_B_IMAGE	0x4B97
+#define SBR_PATCH_C_IMAGE		0xFD80
+#define SBR_PATCH_B_IMAGE		0xFF00
+#define SBR_ANALYSIS_C_IMAGE	0xFF7E
 
 // job records: first word, anything else is a synthesis job
 #define SBR_JOB_ANALYSIS		0xFFFF

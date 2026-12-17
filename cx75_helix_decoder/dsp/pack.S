@@ -83,3 +83,67 @@ dsp_pack_sign_magnitude_words:
 	bhi		1b
 	pop		{r4-r11, pc}
 	.size dsp_pack_sign_magnitude_words, . - dsp_pack_sign_magnitude_words
+
+/*
+ * uint32_t dsp_collect_bits(const int32_t *values, uint32_t count)
+ * OR of value ^ (value >> 31): every value is in -(bits + 1)..bits; count is a multiple of 4
+ */
+	.global dsp_collect_bits
+	.type dsp_collect_bits, %function
+dsp_collect_bits:
+	push	{r4, r5}
+	mov		r12, #0
+1:
+	ldmia	r0!, {r2-r5}
+	.irp	reg, r2, r3, r4, r5
+	eor		\reg, \reg, \reg, asr #31
+	orr		r12, r12, \reg
+	.endr
+	subs	r1, r1, #4
+	bhi		1b
+	mov		r0, r12
+	pop		{r4, r5}
+	bx		lr
+	.size dsp_collect_bits, . - dsp_collect_bits
+
+/* uint32_t dsp_find_max_magnitude(const int32_t *values, uint32_t count), count is a multiple of 4 */
+	.global dsp_find_max_magnitude
+	.type dsp_find_max_magnitude, %function
+dsp_find_max_magnitude:
+	push	{r4, r5}
+	mov		r12, #0
+1:
+	ldmia	r0!, {r2-r5}
+	.irp	reg, r2, r3, r4, r5
+	cmp		\reg, r12
+	movgt	r12, \reg
+	cmn		\reg, r12
+	rsblt	r12, \reg, #0
+	.endr
+	subs	r1, r1, #4
+	bhi		1b
+	mov		r0, r12
+	pop		{r4, r5}
+	bx		lr
+	.size dsp_find_max_magnitude, . - dsp_find_max_magnitude
+
+/*
+ * void dsp_read_interleaved(int16_t *dst, const volatile uint32_t *src, uint32_t words)
+ * the 2 * words samples at src to every second sample from dst on; words is a multiple of 4
+ */
+	.global dsp_read_interleaved
+	.type dsp_read_interleaved, %function
+dsp_read_interleaved:
+	push	{r4, r5}
+1:
+	ldmia	r1!, {r3, r4, r5, r12}
+	.irp	reg, r3, r4, r5, r12
+	strh	\reg, [r0], #4
+	mov		\reg, \reg, lsr #16
+	strh	\reg, [r0], #4
+	.endr
+	subs	r2, r2, #4
+	bhi		1b
+	pop		{r4, r5}
+	bx		lr
+	.size dsp_read_interleaved, . - dsp_read_interleaved
