@@ -203,7 +203,7 @@ static void sacc_hisr(void) {
 		sacc_post(SACC_MSG_DSP_STEP);
 	}
 	/* frame by frame with the SBR on the DSP: its jobs run in the time between two frames */
-	bool is_dsp_sbr = sacc_has_dsp(sacc) && sacc->dsp->dsp.codec == &dsp_codec_sbr;
+	bool is_dsp_sbr = sacc_has_dsp(sacc) && dsp_sbr_is_loaded(&sacc->dsp->dsp);
 	if (!sacc->decoder_done && sacc_has_room(sacc, is_dsp_sbr ? 1 : 2))
 		sacc_schedule_decode(sacc);
 	if (sacc->decoder_done && sacc->pcm_write - sacc->pcm_read < SACC_DSP_BLOCK_FRAMES && !sacc->drained_pending) {

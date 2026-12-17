@@ -72,9 +72,17 @@ bool dsp_sbr_start(struct dsp *dsp) {
 	return dsp_load_codec(dsp, &dsp_codec_sbr) && load_overlay(dsp, DSP_IMAGE_SBR_ANALYSIS);
 }
 
+bool dsp_sbr_is_loaded(const struct dsp *dsp) {
+	return dsp_is_working(dsp, &dsp_codec_sbr) || dsp_is_working(dsp, &dsp_codec_qmf);
+}
+
 /* Helix waits for a job that has ended */
 bool dsp_sbr_is_step_due(const struct dsp *dsp) {
-	return dsp->sbr.is_active && !dsp->has_failed && dsp_is_idle(dsp);
+	if (dsp->has_failed)
+		return false;
+	if (dsp->qmf.is_active)
+		return dsp_qmf_is_ready(dsp);
+	return dsp->sbr.is_active && dsp_is_idle(dsp);
 }
 
 /* ---- results ---- */
@@ -121,13 +129,18 @@ static bool write_input(const int *samples) {
 
 int dsp_sbr_idle(void *context) {
 	const struct dsp *dsp = context;
+	if (dsp->qmf.is_active)
+		return dsp_qmf_is_ready(dsp);
 	return !dsp_is_working(dsp, &dsp_codec_sbr) || dsp_is_idle(dsp);
 }
 
 void dsp_sbr_wait(void *context) {
 	struct dsp *dsp = context;
-	if (dsp_is_working(dsp, &dsp_codec_sbr) && !dsp_wait_done(dsp->queued))
+	if (dsp->qmf.is_active) {
+		dsp_qmf_wait(dsp);
+	} else if (dsp_is_working(dsp, &dsp_codec_sbr) && !dsp_wait_done(dsp->queued)) {
 		dsp->has_failed = true;
+	}
 }
 
 /* Half 0 is the first 16 slots of a frame. Half 1 comes when half 0 is done: the other 16 slots, then the 16-bit rows

@@ -1,12 +1,15 @@
-// Synthesis filter bank of high-quality SBR (complex-valued, ISO 14496-3 4.6.18.4.2): the 32 time slots of a frame,
-// 64 complex bands each, to 64 PCM samples per slot, for one channel or the two of parametric stereo. The job takes the
-// slots from the window as the ARM writes them (qmf_map.h), so no command passes per slot.
+// Synthesis filter bank of high-quality SBR (complex-valued, ISO 14496-3 4.6.18.4.2): a time slot of 64 complex bands
+// to 64 PCM samples, for one channel or the two of parametric stereo. Input and output are in the window (qmf_map.h).
 //
 // The delay block and the convolution follow libhelix-aac/sbrqmf.c: block value j < 64 is V[j], value 64 + i is
 // V[127 - i]. With phi = pi / 64 (k + 0.5) (n + 0.5), A_n = sum(re[k] cos(phi)) and B_n = sum(im[k] sin(phi)),
 // n = 0..63, give the whole block: V[n] = B_n - A_n, V[127 - n] = A_n + B_n. Row 63 - n of cos and sin is row n of sin
 // and cos with the bands alternately negated, so 32 rows serve: the mirrored input QMF_U_MIRROR gives B_63-n and A_63-n
 // from row n.
+//
+// Parametric stereo (8.6.4.5): the ARM sends the mono signal s as hybrid subbands and the mixing factors. The
+// decorrelator gives d: all-pass filters in the subbands 0..29, plain delays of 14 slots in 30..41 and of one slot
+// above.
 
 #include "layout.inc"
 #include "../qmf_map.h"
@@ -21,9 +24,6 @@
 // Q15: its high word after a shift by (exponent - 11) is the ring value.
 #define RING_SHIFT		11
 
-// polls of QMF_SEQ: WAIT_ROUNDS x 32767, more than 100 ms
-#define WAIT_ROUNDS		64
-
 // one output sample: ten window taps, alternating between column k (newest value first) and column 127 - k (from the
 // second newest on)
 #define OUTPUT_SAMPLE() \
@@ -34,63 +34,245 @@
 	add p*, a0; shfi a0, a0, #2; ROUND(a0); mov a0h, [r5++s]
 
 // variables at r7
-#define Q_CHANNELS		0
-#define Q_SLOT			1			// number of the slot in work + 1, the value of QMF_SEQ that starts it
-#define Q_HALF			2			// its half of the window
-#define Q_WAIT			3
-#define Q_INPUT			4			// row of the channel in work
-#define Q_PCM			5			// its first PCM sample
-#define Q_EXP_PTR		6			// its exponent
-#define Q_LEFT			7			// channels still to do
-#define Q_RING			8
-#define Q_POS_PTR		9
-#define Q_COLUMNS		10			// ring + position: column 0 at the newest value
-#define Q_A_PTR			11
-#define Q_B_PTR			12
-#define Q_ROW_PTR		13			// entry of the matrix row in QMF_ROWS
-#define Q_ROW			14
+#define Q_HALF			0			// of the window
+#define Q_CHANNELS		1
+#define Q_LEFT			2			// channels still to do
+#define Q_INPUT			3			// row of the channel in work
+#define Q_PCM			4			// its first PCM sample
+#define Q_RING			5
+#define Q_POS_PTR		6
+#define Q_COLUMNS		7			// ring + position: column 0 at the newest value
+#define Q_A_PTR			8
+#define Q_B_PTR			9
+#define Q_ROW_PTR		10			// entry of the matrix row in QMF_ROWS
+#define Q_ROW			11
+#define Q_SUBBANDS		12			// of hybrid_synthesis: next component and how many are left
+#define Q_COMPONENTS	13
+
+// -a0 in a0h, the largest negative value limited
+#define NEGATE()	shfi a0, a0, #16; neg a0; lim a0, a0
+
+// Q15 product sum in p and a0 to a 16-bit value in a0h
+#define END_Q15()	add p*, a0; shfi a0, a0, #1; ROUND(a0)
+#define END_Q14()	add p*, a0; shfi a0, a0, #2; ROUND(a0)
+
+// the next slot reads the row behind r0 of the delay line, the first one after the last
+#define NEXT_ROW(index, first, end) \
+	mov r0, a0; cmp end, a0; br .next##index, neq; mov first, a0; \
+	.next##index: mov a0l, [PS_ROWS + index]
+
+// one all-pass link of the 30 bands, gain g: out = c * delayed - g * in, delayed = in + g * out.
+// r0 = row of the delay line, r1 = in, r2 = out, r4 = factors
+#define LINK(index, in, out) \
+	mov [PS_ROWS + index], a0; mov a0l, r0; mov in, r1; mov out, r2; call link
 
 segment p REGION_B REGION_B_END
 	br      job
 
+// 71 subbands at r0 to the row of 64 QMF bands behind PS_FIRST_QMF: the hybrid subbands 0..5, 6..7 and 8..9 add up to
+// the QMF bands 0, 1 and 2. r2 = the row.
+hybrid_synthesis:
+	load    #2, stepi
+	mov     PS_TEMP, r1
+	mov     (PS_TEMP + 1), r3
+	SET_VAR(Q_COMPONENTS, 2)
+	mov     r0, a0
+	mov     a0l, VAR(Q_SUBBANDS)
+
+hybrid_component:
+	mov     [r0++s], a0
+	rep     #4
+	add     [r0++s], a0
+	mov     [r0++s], a1
+	add     [r0++s], a1
+	shfi    a0, a0, #16
+	lim     a0, a0
+	mov     a0h, [r1++s]
+	shfi    a1, a1, #16
+	lim     a1, a1
+	mov     a1h, [r1++s]
+	mov     [r0++s], a1
+	add     [r0++s], a1
+	shfi    a1, a1, #16
+	lim     a1, a1
+	mov     a1h, [r1]
+	mov     r3, a0
+	mov     a0l, r1
+	INC_VAR(Q_SUBBANDS)
+	mov     a0l, r0
+	DEC_VAR(Q_COMPONENTS)
+	br      hybrid_component, neq
+
+	mov     PS_TEMP, r1
+	bkrep   #5, .sums_end
+	mov     [r1++], a0
+	mov     a0l, [r2++]
+.sums_end:
+	ret
+
+// subbands 0..29 of d: s two slots ago, rotated and through the three links
+allpass:
+	mov     [PS_ROWS], a0
+	mov     a0l, r0
+	mov     PS_INPUT, r1
+	mov     PS_TEMP, r2
+	mov     PS_ROTATION, r4
+	bkrep   #29, .rotation_end
+	clr     a0
+	mpy     [r4++], [r0++], a0
+	mac     [r4++], [r0--], a0
+	END_Q15()
+	mov     a0h, [r2++]
+	clr     a0
+	mpy     [r4++], [r0++], a0
+	mac     [r4++], [r0--], a0
+	END_Q15()
+	mov     a0h, [r2++]
+	mov     [r1++], a0
+	mov     a0l, [r0++]
+	mov     [r1++], a0
+	mov     a0l, [r0++]
+.rotation_end:
+	NEXT_ROW(0, PS_INPUT_LINE, PS_LINK0)
+
+	mov     PS_LINK_FACTORS, r4
+	LINK(1, PS_TEMP, PS_DELAYED)
+	NEXT_ROW(1, PS_LINK0, PS_LINK1)
+	LINK(2, PS_DELAYED, PS_TEMP)
+	NEXT_ROW(2, PS_LINK1, PS_LINK2)
+	LINK(3, PS_TEMP, PS_DELAYED)
+	NEXT_ROW(3, PS_LINK2, PS_LONG_LINE)
+	ret
+
+segment p REGION_C REGION_C_END
+// the factors are followed by those of the next link
+link:
+	bkrep   #29, .link_end
+	clr     a0
+	mpy     [r4++], [r0++], a0
+	mac     [r4++], [r0--], a0
+	mac     [r4++], [r1++], a0
+	END_Q15()
+	mov     a0h, [r2++]
+	clr     a0
+	mpy     [r4++], [r0++], a0
+	mac     [r4++], [r0--], a0
+	mac     [r4++], [r1--], a0
+	END_Q15()
+	mov     a0h, [r2--]
+	mov     [r2++], y0
+	mpy     y0, [r4], a1
+	mov     [r1++], a0
+	shfi    a0, a0, #15
+	END_Q15()
+	mov     a0h, [r0++]
+	mov     [r2++], y0
+	mpy     y0, [r4++], a1
+	mov     [r1++], a0
+	shfi    a0, a0, #15
+	END_Q15()
+	mov     a0h, [r0++]
+.link_end:
+	ret
+
+// delay line at r0, r3 + 1 words: the old values to r2, those at r1 in their place
+delay:
+	bkrep   r3, .delay_end
+	mov     [r0], a0
+	mov     a0l, [r2++]
+	mov     [r1++], a0
+	mov     a0l, [r0++]
+.delay_end:
+	ret
+
+// s and the factors of the slot, delay lines at its exponent
+load_stereo:
+	LOAD_PTR(r0, Q_HALF)
+	mov     PS_INPUT, r1
+	bkrep   #(PS_SUBBAND_WORDS - 1), .input_end
+	mov     [r0++], a0
+	mov     a0l, [r1++]
+.input_end:
+	mov     PS_MIX, r1
+	bkrep   #(PS_MIX_WORDS - 1), .factors_end
+	mov     [r0++], a0
+	mov     a0l, [r1++]
+.factors_end:
+
+	// the delay lines follow the exponent of the frame
+	mov     VAR(Q_HALF), a0
+	add     QMF_SHIFT, a0
+	mov     a0l, r0
+	mov     [r0], a0
+	cmp     #0, a0
+	ret     eq
+	mov     a0l, sv
+	mov     PS_STATE, r0
+	mov     (PS_STATE_WORDS - 1), r3
+	bkrep   r3, .scale_end
+	mov     [r0], a0
+	shfi    a0, a0, #16
+	shfc    a0, a0
+	ROUND(a0)
+	mov     a0h, [r0++]
+.scale_end:
+	ret
+
+// left = s * f0 + d * f1, right = s * f2 + d * f3 with the factors of the parameter band, then the rows of both
+// channels
+mix:
+	mov     PS_INPUT, r0
+	mov     PS_DELAYED, r1
+	mov     PS_LEFT, r2
+	mov     PS_RIGHT, r3
+	mov     PS_BAND_FACTORS, r5
+	bkrep   #(PS_SUBBANDS - 1), .mix_end
+	mov     [r5], a0
+	mov     a0l, r4
+	clr     a0
+	mpy     [r4++], [r0], a0
+	mac     [r4++], [r1], a0
+	END_Q14()
+	mov     a0h, [r2++]
+	clr     a0
+	mpy     [r4++], [r0++], a0
+	mac     [r4++], [r1++], a0
+	END_Q14()
+	mov     a0h, [r3++]
+	mov     [r5++], a0
+	mov     a0l, r4
+	clr     a0
+	mpy     [r4++], [r0], a0
+	mac     [r4++], [r1], a0
+	END_Q14()
+	mov     a0h, [r2++]
+	clr     a0
+	mpy     [r4++], [r0++], a0
+	mac     [r4++], [r1++], a0
+	END_Q14()
+	mov     a0h, [r3++]
+.mix_end:
+	mov     PS_LEFT, r0
+	mov     (PS_LEFT + PS_FIRST_QMF), r2
+	call    hybrid_synthesis
+	mov     PS_RIGHT, r0
+	mov     (PS_RIGHT + PS_FIRST_QMF), r2
+	call    hybrid_synthesis
+	SET_VAR(Q_INPUT, (PS_LEFT + PS_FIRST_QMF))
+	ret
+
 segment p REGION_A REGION_A_END
 job:
 	mov     QMF_VARS, r7
+	ARG(Q_HALF)
 	ARG(Q_CHANNELS)
-	SET_VAR(Q_SLOT, 1)
-	SET_VAR(Q_HALF, WINDOW)
-
-// the rows of the slot: wait for QMF_SEQ of its half
-next_slot:
-	SET_VAR(Q_WAIT, WAIT_ROUNDS)
-	mov     VAR(Q_HALF), a0
-	add     QMF_SEQ, a0
-	mov     a0l, r0
-
-wait_round:
-	mov     0x7FFF, a1
-
-wait:
-	mov     [r0], a0
-	cmp     VAR(Q_SLOT), a0
-	br      rows_ready, eq
-	cmp     QMF_END, a0
-	br      job_end, eq
-	sub     #1, a1
-	br      wait, gt
-	DEC_VAR(Q_WAIT)
-	br      wait_round, gt
-	ret
-
-rows_ready:
 	COPY_VAR(Q_INPUT, Q_HALF)
 	COPY_VAR(Q_PCM, Q_HALF)
-	mov     VAR(Q_HALF), a0
-	add     QMF_EXP0, a0
-	mov     a0l, VAR(Q_EXP_PTR)
-	COPY_VAR(Q_LEFT, Q_CHANNELS)
 	SET_VAR(Q_RING, QMF_RING0)
 	SET_VAR(Q_POS_PTR, QMF_POS0)
+	COPY_VAR(Q_LEFT, Q_CHANNELS)
+	cmp     #2, a0
+	call    stereo, eq
 
 next_channel:
 	// QMF_U and QMF_U_MIRROR from the pairs of the row
@@ -108,12 +290,12 @@ next_channel:
 	mov     a0l, [r4++]
 	mov     [r0++], a0
 	mov     a0l, [r1++]
-	neg     a0
-	mov     a0l, [r5++]
+	NEGATE()
+	mov     a0h, [r5++]
 	mov     [r0++], a0
 	mov     a0l, [r2++]
-	neg     a0
-	mov     a0l, [r4++]
+	NEGATE()
+	mov     a0h, [r4++]
 .copy_end:
 
 	// the newest value of every column moves one word down
@@ -130,7 +312,9 @@ position_done:
 	mov     a0l, VAR(Q_COLUMNS)
 
 	// QMF_BLOCK from the rows n = 0..31: V[n] and V[127 - n] with QMF_U, V[63 - n] and V[64 + n] with QMF_U_MIRROR
-	LOAD_PTR(r0, Q_EXP_PTR)
+	mov     VAR(Q_HALF), a0
+	add     QMF_EXP, a0
+	mov     a0l, r0
 	mov     [r0], a0
 	sub     #RING_SHIFT, a0
 	mov     a0l, sv
@@ -201,7 +385,7 @@ position_done:
 	mov     a0l, [r3++s]
 .columns_end:
 
-	// 64 outputs, sample k from the columns k and 127 - k, into the half: its row is in QMF_U already
+	// 64 outputs, sample k from the columns k and 127 - k, into the half: the input is no longer needed there
 	mov     VAR(Q_COLUMNS), a0
 	mov     a0l, VAR(Q_A_PTR)
 	add     (127 * COLUMN_WORDS + 1), a0
@@ -222,32 +406,30 @@ stride_done:
 	ADD_VAR(Q_B_PTR, -COLUMN_WORDS)
 .outputs_end:
 
-	// second channel: its row, exponent, ring, and the odd PCM samples
+	// right channel: its row, ring, and the odd PCM samples
 	DEC_VAR(Q_LEFT)
-	br      slot_done, eq
-	ADD_VAR(Q_INPUT, QMF_ROW_WORDS)
+	ret     eq
+	SET_VAR(Q_INPUT, (PS_RIGHT + PS_FIRST_QMF))
 	INC_VAR(Q_PCM)
-	INC_VAR(Q_EXP_PTR)
 	SET_VAR(Q_RING, QMF_RING1)
 	SET_VAR(Q_POS_PTR, QMF_POS1)
 	br      next_channel
 
-slot_done:
-	mov     VAR(Q_HALF), a0
-	add     QMF_DONE, a0
-	mov     a0l, r0
-	mov     VAR(Q_SLOT), a0
-	mov     a0l, [r0]
-	INC_VAR(Q_SLOT)
-	cmp     #(QMF_FRAME_SLOTS + 1), a0
-	br      job_end, eq
-	// slot s in half s & 1
-	SET_VAR(Q_HALF, WINDOW)
-	mov     VAR(Q_SLOT), a0
-	and     1, a0
-	br      next_slot, neq
-	SET_VAR(Q_HALF, (WINDOW + QMF_HALF_WORDS))
-	br      next_slot
+// s of the slot to the rows of both channels
+stereo:
+	call    load_stereo
 
-job_end:
-	ret
+	call    allpass
+
+	// plain delays
+	mov     [PS_ROWS + 4], a0
+	mov     a0l, r0
+	mov     (PS_INPUT + PS_ALLPASS_WORDS), r1
+	mov     (PS_DELAYED + PS_ALLPASS_WORDS), r2
+	mov     (PS_LONG_WORDS - 1), r3
+	call    delay
+	NEXT_ROW(4, PS_LONG_LINE, PS_SHORT_LINE)
+	mov     PS_SHORT_LINE, r0
+	mov     (PS_SHORT_WORDS - 1), r3
+	call    delay
+	br      mix

@@ -104,11 +104,12 @@ enum sacc_decode_result sacc_dsp_decode_aac(struct sacc *sacc, struct sacc_frame
 		if (is_delivered)
 			return SACC_DECODE_FRAME;
 	}
-	if (dsp_is_working(&dsp->dsp, &dsp_codec_sbr))
+	if (dsp_sbr_is_loaded(&dsp->dsp))
 		return decode_aac_sbr(sacc, frame, buffer);
 	if (dsp_is_working(&dsp->dsp, &dsp_codec_aac))
 		return decode_aac_lc(sacc, frame, buffer);
-	/* the QMF codec or a failure: the frame of the SBR codec that is still waiting first */
+	/* after a failure: the frame that is still waiting first */
+	AACDspFinish(sacc->aac_decoder);
 	if (sacc_dsp_deliver_aac(sacc, frame, buffer))
 		return SACC_DECODE_FRAME;
 	return sacc_decode_aac(sacc, frame, buffer);

@@ -92,12 +92,20 @@ struct dsp_sbr {
 	volatile bool is_active;	/* Helix waits for jobs */
 };
 
+#define DSP_PS_HOLD_FRAMES			2
+
 /* high-quality SBR synthesis of the frame in work */
 struct dsp_qmf {
+	volatile bool is_active;	/* a frame waits for its slots or for their PCM */
 	uint16_t slots;				/* handed over */
 	uint16_t channels;
 	uint16_t stride;			/* of mono PCM */
+	uint16_t half_jobs[2];		/* job counter behind the job in a half of the window */
 	int16_t *pcm[QMF_FRAME_SLOTS];
+	/* parametric stereo: exponent of the delay lines, its change with this frame, those that the last frames needed */
+	int8_t exponent;
+	int8_t shift;
+	int8_t needed_exponents[DSP_PS_HOLD_FRAMES];
 };
 
 #define DSP_CORE_HOOKS				2
@@ -124,6 +132,8 @@ extern const struct dsp_codec dsp_codec_aac;
 extern const struct dsp_codec dsp_codec_sbr;
 extern const struct dsp_codec dsp_codec_qmf;
 
+struct _AACDspSlot;
+
 /* Operations for Helix (MP3DspOps of mp3dsp.h, AACDspOps of aacdsp.h), the context is the struct dsp */
 extern const struct _MP3DspOps dsp_mp3_ops;
 extern const struct _AACDspOps dsp_aac_ops;
@@ -145,6 +155,8 @@ void dsp_aac_frame_end(struct dsp *dsp);
 void dsp_aac_collect(struct dsp *dsp, int16_t *output);
 
 bool dsp_sbr_start(struct dsp *dsp);
+/* with the SBR or the QMF codec the DSP completes a frame while Helix decodes the next one */
+bool dsp_sbr_is_loaded(const struct dsp *dsp);
 bool dsp_sbr_is_step_due(const struct dsp *dsp);
 
 /* SBR operations of dsp_aac_ops */
@@ -161,7 +173,10 @@ void dsp_sbr_synthesis(void *context, int ch, int bands_before, int border, int 
 void dsp_sbr_pcm(void *context, int ch, short *output, int stride, int is_mix);
 
 /* high-quality SBR operations of dsp_aac_ops */
-int dsp_qmf_start(void *context, int channels);
-void dsp_qmf_synthesis(void *context, const int *left, const int *right, int bands, short *pcm, int stride);
+int dsp_qmf_start(void *context, int channels, unsigned int peak);
+void dsp_qmf_synthesis(void *context, const struct _AACDspSlot *slot_values, short *pcm, int stride);
 void dsp_qmf_finish(void *context);
+/* for the next slot or for the end of the frame */
+bool dsp_qmf_is_ready(const struct dsp *dsp);
+void dsp_qmf_wait(struct dsp *dsp);
 void dsp_qmf_reset(void *context, int ch);
