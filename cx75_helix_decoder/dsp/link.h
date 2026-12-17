@@ -50,7 +50,7 @@ bool dsp_fill(uint16_t dst, uint16_t words, uint16_t value);
 bool dsp_write(uint16_t dst, const void *src, uint32_t words);
 bool dsp_program(const struct dsp_program *program);
 
-/* Jobs run in the order of their queueing. Their number since the load of the codec is dsp->queued. */
+/* Jobs run in the order of their queueing. dsp->queued is what SHARED_DONE will be after the last one. */
 bool dsp_enqueue(struct dsp *dsp, const uint16_t *record, uint32_t words);
 bool dsp_is_done(uint16_t jobs);
 bool dsp_is_idle(const struct dsp *dsp);

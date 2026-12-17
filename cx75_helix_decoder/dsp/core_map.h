@@ -14,7 +14,7 @@
 
 // Shared RAM: word offsets for the ARM, addresses for the DSP. The firmware leaves 0x36F..0x5AF alone.
 #define SHARED_BASE				0xD800
-#define SHARED_DONE				0x36F		// finished jobs since the codec was loaded
+#define SHARED_DONE				0x36F		// counter of the finished jobs
 #define SHARED_WINDOW			0x370		// data from and to the ARM
 #define WINDOW_WORDS			576
 #define CORE_DONE				(SHARED_BASE + SHARED_DONE)

@@ -9,7 +9,7 @@
 //	2 fill      {destination, count, value}
 //	3 enqueue   {count, job record}                         up to 16 words
 //	4 program   {destination, count - 1, source}            data memory to program memory
-//	6 activate  {0 | 1}                                     empties the queue
+//	6 activate  {0 | 1}                                     empties the queue, the job counters go on
 //	7 codec     {arguments of the codec}                    runs CODEC_COMMAND at once
 //
 // The codec is the program in the regions A, B and C. It starts with two branches: CODEC_ENTRY runs the job record at
@@ -103,12 +103,13 @@ program:
 	COPY_TO_PROGRAM
 	br      command_end
 
+// The worker may be between its reads of HEAD and TAIL: TAIL stays, so that an empty queue stays empty for it.
 activate:
 	mov     [r0++], a0
 	mov     a0l, [CORE_READY]
-	clr     a0
+	mov     [CORE_TAIL], a0
 	mov     a0l, [CORE_HEAD]
-	mov     a0l, [CORE_TAIL]
+	mov     a0l, [CORE_DONE]
 	br      command_end
 
 // Idle loop hook: runs every queued job. CORE_DONE counts the finished jobs for the ARM.

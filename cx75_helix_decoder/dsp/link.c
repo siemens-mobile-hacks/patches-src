@@ -194,8 +194,7 @@ bool dsp_load_codec(struct dsp *dsp, const struct dsp_codec *codec) {
 	}
 	if (!dsp_activate(true))
 		return false;
-	DSP_SHARED[SHARED_DONE] = 0;
-	dsp->queued = 0;
+	dsp->queued = DSP_SHARED[SHARED_DONE];
 	dsp->has_failed = false;
 	dsp->codec = codec;
 	return true;
