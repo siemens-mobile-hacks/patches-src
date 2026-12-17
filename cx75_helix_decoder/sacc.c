@@ -133,23 +133,9 @@ static uint32_t sacc_pcm_free(const struct sacc *sacc) {
 	return SACC_PCM_FRAMES - (sacc->pcm_write - sacc->pcm_read);
 }
 
-/* An L/R frame goes as one 32-bit word. A DSP buffer that is not word aligned takes 16-bit stores. */
-static void sacc_copy_frames(volatile int16_t *dst, const int16_t *src, uint32_t frames) {
-	if (((uintptr_t) dst & 3) == 0) {
-		shared_copy_words((volatile shared_word_t *) dst, (const shared_word_t *) src, frames);
-	} else {
-		for (uint32_t i = 0; i < frames * 2; i++)
-			dst[i] = src[i];
-	}
-}
-
 static void sacc_clear_frames(volatile int16_t *dst, uint32_t frames) {
-	if (((uintptr_t) dst & 3) == 0) {
-		shared_clear_words((volatile shared_word_t *) dst, frames);
-	} else {
-		for (uint32_t i = 0; i < frames * 2; i++)
-			dst[i] = 0;
-	}
+	for (uint32_t i = 0; i < frames * 2; i++)
+		dst[i] = 0;
 }
 
 /* MP3 synthesized by the DSP: pcm[] holds granules, pcm_write and pcm_read only count frames */
@@ -190,8 +176,9 @@ static void sacc_hisr(void) {
 		uint32_t first = SACC_PCM_FRAMES - pos;
 		if (first > SACC_DSP_BLOCK_FRAMES)
 			first = SACC_DSP_BLOCK_FRAMES;
-		sacc_copy_frames(block, &sacc->pcm[pos * 2], first);
-		sacc_copy_frames(block + first * 2, sacc->pcm, SACC_DSP_BLOCK_FRAMES - first);
+		shared_copy_player_frames(block, &sacc->pcm[pos * 2], first);
+		if (first < SACC_DSP_BLOCK_FRAMES)
+			shared_copy_player_frames(block + first * 2, sacc->pcm, SACC_DSP_BLOCK_FRAMES - first);
 		sacc->pcm_read += SACC_DSP_BLOCK_FRAMES;
 	}
 	dsp_raise_int(DSP_INT_PCM_DATA);

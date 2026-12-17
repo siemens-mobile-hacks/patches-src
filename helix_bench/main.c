@@ -250,8 +250,7 @@ static void run_mp3(const char *name, struct stream stream, bool use_dsp) {
 				is_ready = is_ready && dsp_mp3_play(dsp, (volatile int16_t *) PLAYER_BUFFER, BLOCK_FRAMES);
 				dsp_mp3_load_step(dsp);
 			} else {
-				volatile shared_word_t *buffer = (volatile shared_word_t *) (SHARED + 0x22E);
-				shared_copy_words(buffer, (const shared_word_t *) pcm, BLOCK_FRAMES);
+				shared_copy_player_frames((volatile int16_t *) PLAYER_BUFFER, pcm, BLOCK_FRAMES);
 			}
 			uint32_t ticks = stopwatch_elapsed(start);
 			player_ticks += ticks;
