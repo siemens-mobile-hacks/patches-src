@@ -29,6 +29,7 @@ add_custom_command(
 set(DSP_SOURCES sacc_dsp.c dsp/link.c dsp/command.c dsp/mp3.c dsp/aac.c dsp/aac_windows.c dsp/sbr.c dsp/qmf.c
 	dsp/dequant.c dsp/pack.c dsp/pack.S
 	${CMAKE_CURRENT_BINARY_DIR}/dsp_images.c)
+set_source_files_properties(${DSP_SOURCES} PROPERTIES COMPILE_OPTIONS "-O2;-marm")
 
 # Helix in two builds: all on the ARM, or with the offload API for the DSP
 add_library(helix_arm OBJECT ${HELIX_SOURCES})
