@@ -16,6 +16,7 @@
 #define HEAP_SIZE			(768 * 1024)
 #define CMP_SAMPLES			(200 * FRAME_SAMPLES * 2)
 #define OUT_RATE			44100
+#define RUN_LIMIT_MS		240000		/* then the watchdog resets the phone, whatever hangs */
 #define FRAME_SAMPLES		2048
 
 #define BLOCK_FRAMES		160
@@ -331,6 +332,7 @@ static void mmu_enable(void) {
 
 int main(void) {
 	wdt_init();
+	wdt_set_max_execution_time(RUN_LIMIT_MS);
 	usart_flush(USART0);
 	CGU_OSC = 0x00030505;
 	while (!(CGU_STAT & CGU_STAT_LOCK));
