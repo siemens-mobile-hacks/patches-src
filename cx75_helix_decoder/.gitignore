@@ -1,0 +1,6 @@
+# local development: test streams, the bench and the emulator tools use paths of the developer's machine
+test/
+bench/
+tools/*
+!tools/build_dsp.py
+__pycache__/
