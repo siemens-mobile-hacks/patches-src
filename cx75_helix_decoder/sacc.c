@@ -109,13 +109,6 @@ typedef void dsp_send_cmd_t(uint32_t cmd, const uint16_t *words, uint32_t count,
 #define set_cpu_clock_low			((void (*)(int client)) ADDR_set_cpu_clock_low)
 #define aud_hisr_group0				((struct aud_hisr_slot *) ADDR_aud_hisr_group0)
 
-void *calloc(size_t count, size_t size) {
-	void *ptr = malloc(count * size);
-	if (ptr)
-		memset(ptr, 0, count * size);
-	return ptr;
-}
-
 static void sacc_post(uint32_t id) {
 	void *msg;
 	msg_alloc(&msg, SACC_CEPID, id, 0);

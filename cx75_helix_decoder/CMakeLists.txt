@@ -44,7 +44,7 @@ target_compile_definitions(helix_dsp PRIVATE ${HELIX_DSP_DEFINITIONS})
 # name_CX75vNN: with_dsp ON adds the DSP codecs, OFF decodes on the ARM alone
 function(add_helix_patch name phone svn with_dsp)
 	set(target ${name}_${phone}v${svn})
-	add_executable(${target} string.c helix_memory.c pcm.c pcm_hook.S sacc.c sacc_hook.S shared_ram.S)
+	add_executable(${target} helix_memory.c pcm.c pcm_hook.S sacc.c sacc_hook.S shared_ram.S)
 	target_include_directories(${target} PRIVATE . dsp ${HELIX_INCLUDES})
 	target_compile_definitions(${target} PRIVATE ${HELIX_DEFINITIONS})
 	if (with_dsp)

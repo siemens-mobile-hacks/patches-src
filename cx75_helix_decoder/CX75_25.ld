@@ -1,6 +1,8 @@
-firmware_memcpy = 0xA0EF4A64;
-firmware_memset = 0xA0EF4BC0;
+memcpy = 0xA0EF45F4;
+memmove = 0xA0EF4608;
+memset = 0xA0EF461C;
 malloc = 0xA0203C24;
+calloc = 0xA07F049C;
 free = 0xA0203C8C;
 
 SECTIONS {
