@@ -16,6 +16,7 @@
 #define MATRIX_ROWS			32
 #define MATRIX_ROW_WORDS	(2 * BANDS)
 #define MATRIX_PART_ROWS	(WINDOW_WORDS / MATRIX_ROW_WORDS)
+#define BANDS_MIN			2			/* of a matrix row on the DSP */
 #define MANTISSA_MAX		32766		/* rounded mantissas stay within +-32767 */
 #define HYBRID_BANDS		10
 #define HYBRID_QMF_BANDS	3			/* that they replace */
@@ -223,6 +224,8 @@ int dsp_qmf_start(void *context, int channels, unsigned int peak) {
 	struct dsp_qmf *qmf = &dsp->qmf;
 	qmf->slots = 0;
 	qmf->channels = channels;
+	qmf->last_bands = qmf->bands;
+	qmf->bands = BANDS_MIN;
 	qmf->is_active = true;
 	if (channels == 2) {
 		int exponent = update_exponent(qmf, peak);
@@ -258,6 +261,8 @@ void dsp_qmf_synthesis(void *context, const AACDspSlot *slot_values, short *pcm,
 	if (dsp->has_failed)
 		return;
 
+	if (slot_values->nBands > qmf->bands)
+		qmf->bands = slot_values->nBands;
 	volatile uint16_t *half = get_half(slot);
 	volatile uint32_t *pairs = (volatile uint32_t *) half;
 	if (qmf->channels == 2) {
@@ -270,7 +275,9 @@ void dsp_qmf_synthesis(void *context, const AACDspSlot *slot_values, short *pcm,
 		half[QMF_EXP] = exponent;
 	}
 
-	const uint16_t record[QMF_RECORD_WORDS] = { WINDOW + (slot & 1) * QMF_HALF_WORDS, qmf->channels };
+	/* the delay lines of parametric stereo still have bands of the last frame */
+	uint16_t bands = qmf->bands > qmf->last_bands ? qmf->bands : qmf->last_bands;
+	const uint16_t record[QMF_RECORD_WORDS] = { WINDOW + (slot & 1) * QMF_HALF_WORDS, qmf->channels, bands };
 	if (!dsp_enqueue(dsp, record, QMF_RECORD_WORDS))
 		dsp->has_failed = true;
 	qmf->half_jobs[slot & 1] = dsp->queued;

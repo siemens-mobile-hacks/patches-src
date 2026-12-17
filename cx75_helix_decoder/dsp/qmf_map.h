@@ -54,9 +54,9 @@
 #define PS_MIX					0xFC80		// 20 parameter bands x {left s, left d, right s, right d}, Q14
 #define PS_MIX_WORDS			80
 
-// Job record: {half, channels}. A job synthesizes the time slot in a half of the window and puts its PCM at the start
-// of the half: 64 samples per channel, the channels interleaved.
-#define QMF_RECORD_WORDS		2
+// Job record: {half, channels, bands in use}. A job synthesizes the time slot in a half of the window and puts its
+// PCM at the start of the half: 64 samples per channel, the channels interleaved.
+#define QMF_RECORD_WORDS		3
 #define QMF_FRAME_SLOTS			32
 #define QMF_HALF_WORDS			288
 // input: pairs {re, im} as mantissas; mono: the 64 QMF bands; parametric stereo: PS_INPUT, then PS_MIX

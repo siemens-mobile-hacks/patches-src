@@ -100,6 +100,8 @@ struct dsp_qmf {
 	uint16_t slots;				/* handed over */
 	uint16_t channels;
 	uint16_t stride;			/* of mono PCM */
+	uint16_t bands;				/* the most that a slot of the frame has in use */
+	uint16_t last_bands;		/* the same for the last frame */
 	uint16_t half_jobs[2];		/* job counter behind the job in a half of the window */
 	int16_t *pcm[QMF_FRAME_SLOTS];
 	/* parametric stereo: exponent of the delay lines, its change with this frame, those that the last frames needed */

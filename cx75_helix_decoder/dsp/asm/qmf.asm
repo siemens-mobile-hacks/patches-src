@@ -33,6 +33,12 @@
 	mac [r4++], [r0++s], a0; mac [r4++], [r1++s], a0; \
 	add p*, a0; shfi a0, a0, #2; ROUND(a0); mov a0h, [r5++s]
 
+// a0 = the sum of re and the row's cos, a1 = that of im and sin, over the b0l + 2 bands in use. r0 = the row, r4 = in.
+#define ROW_SUMS(in) \
+	clr a0; mpy [r4++], [r0++], a0; rep b0l; mac [r4++], [r0++], a0; add p*, a0; \
+	mov VAR(Q_ROW), a1; add #64, a1; mov a1l, r0; mov (in + 64), r4; \
+	clr a1; mpy [r4++], [r0++], a1; rep b0l; mac [r4++], [r0++], a1; add p*, a1
+
 // variables at r7
 #define Q_HALF			0			// of the window
 #define Q_CHANNELS		1
@@ -48,6 +54,7 @@
 #define Q_ROW			11
 #define Q_SUBBANDS		12			// of hybrid_synthesis: next component and how many are left
 #define Q_COMPONENTS	13
+#define Q_BANDS			14			// that can be in use, the others are zero
 
 // -a0 in a0h, the largest negative value limited
 #define NEGATE()	shfi a0, a0, #16; neg a0; lim a0, a0
@@ -266,6 +273,7 @@ job:
 	mov     QMF_VARS, r7
 	ARG(Q_HALF)
 	ARG(Q_CHANNELS)
+	ARG(Q_BANDS)
 	COPY_VAR(Q_INPUT, Q_HALF)
 	COPY_VAR(Q_PCM, Q_HALF)
 	SET_VAR(Q_RING, QMF_RING0)
@@ -319,6 +327,9 @@ position_done:
 	sub     #RING_SHIFT, a0
 	mov     a0l, sv
 	SET_VAR(Q_ROW_PTR, QMF_ROWS)
+	mov     VAR(Q_BANDS), a0
+	sub     #2, a0
+	mov     a0l, b0l
 	mov     QMF_BLOCK, r2
 	mov     (QMF_BLOCK + 64), r3
 	mov     (QMF_BLOCK + 63), r1
@@ -330,16 +341,7 @@ position_done:
 	INC_VAR(Q_ROW_PTR)
 	LOAD_PTR(r0, Q_ROW)
 	mov     QMF_U, r4
-	clr     a0
-	mpy     [r4++], [r0++], a0
-	rep     #62
-	mac     [r4++], [r0++], a0
-	add     p*, a0
-	clr     a1
-	mpy     [r4++], [r0++], a1
-	rep     #62
-	mac     [r4++], [r0++], a1
-	add     p*, a1
+	ROW_SUMS(QMF_U)
 	sub     a0, a1
 	shfi    a0, a0, #1
 	add     a1, a0
@@ -351,16 +353,7 @@ position_done:
 	mov     a0h, [r3++]
 	LOAD_PTR(r0, Q_ROW)
 	mov     QMF_U_MIRROR, r4
-	clr     a0
-	mpy     [r4++], [r0++], a0
-	rep     #62
-	mac     [r4++], [r0++], a0
-	add     p*, a0
-	clr     a1
-	mpy     [r4++], [r0++], a1
-	rep     #62
-	mac     [r4++], [r0++], a1
-	add     p*, a1
+	ROW_SUMS(QMF_U_MIRROR)
 	sub     a1, a0
 	shfi    a1, a1, #1
 	add     a0, a1
