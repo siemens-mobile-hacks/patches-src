@@ -353,4 +353,8 @@ const AACDspOps dsp_aac_ops = {
 	.sbrGain = dsp_sbr_gain,
 	.sbrSynthesis = dsp_sbr_synthesis,
 	.sbrPcm = dsp_sbr_pcm,
+	.qmfStart = dsp_qmf_start,
+	.qmfSynthesis = dsp_qmf_synthesis,
+	.qmfFinish = dsp_qmf_finish,
+	.qmfReset = dsp_qmf_reset,
 };

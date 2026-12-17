@@ -5,7 +5,10 @@ Needs arm-none-eabi-gcc (as preprocessor) and teak-assembler (https://github.com
 import argparse, os, struct, subprocess, sys, tempfile
 
 ROMS = (0x0602, 0x0605)
-IMAGES = ('core', 'mp3', 'aac', 'aac_dequant', 'sbr_synthesis', 'sbr_analysis', 'sbr_pack', 'sbr_patch', 'sbr_gain')
+IMAGES = (
+	'core', 'mp3', 'aac', 'aac_dequant',
+	'sbr_synthesis', 'sbr_analysis', 'sbr_pack', 'sbr_patch', 'sbr_gain', 'qmf',
+)
 
 def read_programs(data):
 	"""[[address, words]] of a teak-assembler container: {0 program, address, count, words} up to the branch record 2"""

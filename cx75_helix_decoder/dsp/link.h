@@ -46,6 +46,7 @@ bool dsp_core_command(const uint16_t *words, uint32_t count);
 
 void dsp_write_window(const uint16_t *src, uint32_t words);
 bool dsp_copy(uint16_t dst, uint16_t words, uint16_t src);
+bool dsp_fill(uint16_t dst, uint16_t words, uint16_t value);
 bool dsp_write(uint16_t dst, const void *src, uint32_t words);
 bool dsp_program(const struct dsp_program *program);
 

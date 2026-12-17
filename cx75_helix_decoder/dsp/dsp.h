@@ -6,6 +6,7 @@
 #include "aac_map.h"
 #include "aac_windows.h"
 #include "mp3_map.h"
+#include "qmf_map.h"
 
 /* Helix on the ARM with its filter banks, dequantization and SBR on the DSP. */
 
@@ -91,6 +92,14 @@ struct dsp_sbr {
 	volatile bool is_active;	/* Helix waits for jobs */
 };
 
+/* high-quality SBR synthesis of the frame in work */
+struct dsp_qmf {
+	uint16_t slots;				/* handed over */
+	uint16_t channels;
+	uint16_t stride;			/* of mono PCM */
+	int16_t *pcm[QMF_FRAME_SLOTS];
+};
+
 #define DSP_CORE_HOOKS				2
 
 /* a DSP mask ROM that the patch knows */
@@ -107,11 +116,13 @@ struct dsp {
 	struct dsp_mp3 mp3;
 	struct dsp_aac aac;
 	struct dsp_sbr sbr;
+	struct dsp_qmf qmf;
 };
 
 extern const struct dsp_codec dsp_codec_mp3;
 extern const struct dsp_codec dsp_codec_aac;
 extern const struct dsp_codec dsp_codec_sbr;
+extern const struct dsp_codec dsp_codec_qmf;
 
 /* Operations for Helix (MP3DspOps of mp3dsp.h, AACDspOps of aacdsp.h), the context is the struct dsp */
 extern const struct _MP3DspOps dsp_mp3_ops;
@@ -148,3 +159,9 @@ void dsp_sbr_gain(void *context, int first_band, int bands, int first_row, int e
 	const short *gains, const short *sines, const signed char *output_exponents, int noise_index, int sine_phase);
 void dsp_sbr_synthesis(void *context, int ch, int bands_before, int border, int bands_from, int exponent);
 void dsp_sbr_pcm(void *context, int ch, short *output, int stride, int is_mix);
+
+/* high-quality SBR operations of dsp_aac_ops */
+int dsp_qmf_start(void *context, int channels);
+void dsp_qmf_synthesis(void *context, const int *left, const int *right, int bands, short *pcm, int stride);
+void dsp_qmf_finish(void *context);
+void dsp_qmf_reset(void *context, int ch);

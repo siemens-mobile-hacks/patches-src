@@ -201,8 +201,8 @@ static void run_aac(const char *name, struct stream stream, bool use_dsp, bool m
 		(uint32_t) (ticks * 1000000 / cpu_get_stm_freq() / calls), permille / 10, permille % 10);
 	if (use_dsp) {
 		uint32_t wait_us = wait_ticks * 1000000 / cpu_get_stm_freq() / calls;
-		printf(", waits %u us per frame, failed %u, snr ~%u dB, worst %d", wait_us, dsp->has_failed, db_of(signal, error),
-			worst);
+		uint32_t db = db_of(signal, error);
+		printf(", waits %u us per frame, failed %u, snr ~%u dB, worst %d", wait_us, dsp->has_failed, db, worst);
 		sacc_dsp_close(sacc);
 	}
 	printf("\n");
@@ -345,6 +345,8 @@ int main(void) {
 	run_aac("he-aac mono, dsp", (struct stream) STREAM(he_aac), true, true);
 	run_aac("he-aac v2, arm", (struct stream) STREAM(he_aac_v2), false, false);
 	run_aac("he-aac v2, dsp", (struct stream) STREAM(he_aac_v2), true, false);
+	run_aac("he-aac v2 mono, arm", (struct stream) STREAM(he_aac_v2), false, true);
+	run_aac("he-aac v2 mono, dsp", (struct stream) STREAM(he_aac_v2), true, true);
 	printf("bench done\n");
 	return 0;
 }

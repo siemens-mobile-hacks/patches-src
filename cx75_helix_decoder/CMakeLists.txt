@@ -26,7 +26,8 @@ add_custom_command(
 		--assembler ${TEAK_ASSEMBLER} ${CMAKE_CURRENT_BINARY_DIR}/dsp_images.c
 	DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/build_dsp.py ${DSP_ASM}
 )
-set(DSP_SOURCES sacc_dsp.c dsp/link.c dsp/command.c dsp/mp3.c dsp/aac.c dsp/aac_windows.c dsp/sbr.c dsp/dequant.c dsp/pack.c dsp/pack.S
+set(DSP_SOURCES sacc_dsp.c dsp/link.c dsp/command.c dsp/mp3.c dsp/aac.c dsp/aac_windows.c dsp/sbr.c dsp/qmf.c
+	dsp/dequant.c dsp/pack.c dsp/pack.S
 	${CMAKE_CURRENT_BINARY_DIR}/dsp_images.c)
 
 # Helix in two builds: all on the ARM, or with the offload API for the DSP

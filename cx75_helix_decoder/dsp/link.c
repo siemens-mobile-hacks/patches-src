@@ -53,7 +53,7 @@ bool dsp_copy(uint16_t dst, uint16_t words, uint16_t src) {
 	return dsp_core_command(command, 4);
 }
 
-static bool dsp_fill(uint16_t dst, uint16_t words, uint16_t value) {
+bool dsp_fill(uint16_t dst, uint16_t words, uint16_t value) {
 	const uint16_t command[] = { DSP_CORE_FILL, dst, words, value };
 	return dsp_core_command(command, 4);
 }

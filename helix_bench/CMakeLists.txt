@@ -12,8 +12,12 @@ set(STREAMS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/data CACHE PATH
 
 execute_process(COMMAND perl -I${BSP}/unit/dsp ${CMAKE_CURRENT_SOURCE_DIR}/harness.pl
 	${CMAKE_CURRENT_SOURCE_DIR}/harness.asm ${CMAKE_BINARY_DIR}/harness.inc DSP_HARNESS COMMAND_ERROR_IS_FATAL ANY)
-execute_process(COMMAND python3 ${PATCH}/tools/build_dsp.py --asm ${PATCH}/dsp/asm ${CMAKE_BINARY_DIR}/dsp_images.c
-	COMMAND_ERROR_IS_FATAL ANY)
+file(GLOB DSP_ASM ${PATCH}/dsp/asm/* ${PATCH}/dsp/*_map.h)
+add_custom_command(
+	OUTPUT ${CMAKE_BINARY_DIR}/dsp_images.c
+	COMMAND python3 ${PATCH}/tools/build_dsp.py --asm ${PATCH}/dsp/asm ${CMAKE_BINARY_DIR}/dsp_images.c
+	DEPENDS ${PATCH}/tools/build_dsp.py ${DSP_ASM}
+)
 
 file(GLOB HELIX_SOURCES ${HELIX}/libhelix-mp3/*.c ${HELIX}/libhelix-mp3/*.S
 	${HELIX}/libhelix-aac/*.c ${HELIX}/libhelix-aac/*.S)
@@ -25,8 +29,8 @@ set_source_files_properties(streams.S PROPERTIES COMPILE_OPTIONS "-Wa,-I${STREAM
 
 set(PATCH_DSP
 	${PATCH}/dsp/link.c ${PATCH}/dsp/command.c ${PATCH}/dsp/mp3.c ${PATCH}/dsp/aac.c ${PATCH}/dsp/aac_windows.c
-	${PATCH}/dsp/sbr.c ${PATCH}/dsp/dequant.c ${PATCH}/dsp/pack.c ${PATCH}/dsp/pack.S ${PATCH}/shared_ram.S
-	${PATCH}/sacc_dsp.c ${CMAKE_BINARY_DIR}/dsp_images.c)
+	${PATCH}/dsp/sbr.c ${PATCH}/dsp/qmf.c ${PATCH}/dsp/dequant.c ${PATCH}/dsp/pack.c ${PATCH}/dsp/pack.S
+	${PATCH}/shared_ram.S ${PATCH}/sacc_dsp.c ${CMAKE_BINARY_DIR}/dsp_images.c)
 set_source_files_properties(${PATCH_DSP} PROPERTIES COMPILE_OPTIONS "-marm")
 
 add_executable(app main.c streams.S ${PATCH_DSP} ${HELIX_SOURCES} ${BSP}/unit/dsp/dsp-hw.c)
