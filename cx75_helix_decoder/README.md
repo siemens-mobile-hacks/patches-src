@@ -11,13 +11,13 @@ Replaces the Epson SACC MP3/AAC chip of the Siemens CX75 with the Helix decoder:
 
 | Stream | ARM only | DSP | Gain |
 |---|---|---|---|
-| MP3 128 kbit/s | 25.9 % | 10.5 % | ×2.47 |
-| MP3 320 kbit/s | 28.2 % | 13.2 % | ×2.14 |
-| AAC-LC 128 kbit/s | 25.9 % | 19.7 % | ×1.31 |
-| HE-AAC v1 48 kbit/s | 64.9 % | 37.3 % | ×1.74 |
-| HE-AAC v1 48 kbit/s, mono output | 56.9 % | 36.4 % | ×1.56 |
-| HE-AAC v2 32 kbit/s | 82.1 % | 47.9 % | ×1.71 |
-| HE-AAC v2 32 kbit/s, mono output | 31.6 % | 29.9 % | ×1.06 |
+| MP3 128 kbit/s | 25.7 % | 8.0 % | ×3.21 |
+| MP3 320 kbit/s | 28.1 % | 10.6 % | ×2.65 |
+| AAC-LC 128 kbit/s | 26.0 % | 16.3 % | ×1.60 |
+| HE-AAC v1 48 kbit/s | 65.0 % | 29.3 % | ×2.22 |
+| HE-AAC v1 48 kbit/s, mono output | 57.0 % | 29.1 % | ×1.96 |
+| HE-AAC v2 32 kbit/s | 81.9 % | 47.9 % | ×1.71 |
+| HE-AAC v2 32 kbit/s, mono output | 31.7 % | 29.8 % | ×1.06 |
 
 Measured on a CX75 at 104 MHz with [`../helix_bench`](../helix_bench): 44.1 kHz stereo streams of 12 s, decoding plus the DSP commands of the player.
 

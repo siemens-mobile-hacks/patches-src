@@ -56,6 +56,15 @@ void *malloc(size_t size) {
 void free(void *_p) {
 }
 
+/* aligned data in words, as the memcpy() of the firmware does; that of the bsp copies bytes */
+void *memcpy(void *dst, const void *src, size_t size) {
+	size_t words = (((uintptr_t) dst | (uintptr_t) src) & 3) == 0 ? size / 4 : 0;
+	shared_copy_words(dst, src, words);
+	for (size_t i = words * 4; i < size; i++)
+		((volatile uint8_t *) dst)[i] = ((const uint8_t *) src)[i];
+	return dst;
+}
+
 void *helix_malloc(int size) {
 	return malloc(size);
 }

@@ -9,7 +9,6 @@
  * (MP3 only, while the task sends none). */
 #define PIPE				(DSP_SHARED + 0x3D)
 #define PIPE_FLAG			(1 << 2)
-#define INT_PULSE_LOOPS		200
 #define PIPE_WAIT_LOOPS		1000000
 
 static bool wait_pipe(void) {
@@ -28,9 +27,8 @@ bool dsp_command(uint16_t id, const uint16_t *words, uint32_t count) {
 	for (uint32_t i = 0; i < count; i++)
 		PIPE[1 + i] = words[i];
 	DSP_COM_SET = PIPE_FLAG;
-	SCU_DSP_INT |= PIPE_FLAG;
-	for (volatile int i = 0; i < INT_PULSE_LOOPS; i++);
-	SCU_DSP_INT &= ~PIPE_FLAG;
+	SCU_DSP_INT = PIPE_FLAG;
+	SCU_DSP_INT = 0;
 
 	/* a second interrupt would run the answer as a command and replace it by 0 */
 	return wait_pipe() && PIPE[0] == (uint16_t) -id;
